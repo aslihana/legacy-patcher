@@ -73,7 +73,7 @@ internal sealed class ScanWindow
         ((Button)window.FindName("ChooseCatalog")).Click += (sender, args) =>
         {
             string path = pickCatalog(window);
-            if (path != null) ChangeCatalog(path);
+            if (!string.IsNullOrEmpty(path)) ChangeCatalog(path);
         };
         bundledButton.Click += (sender, args) => ChangeCatalog(null);
 

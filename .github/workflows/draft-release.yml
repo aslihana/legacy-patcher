@@ -75,7 +75,7 @@ jobs:
             .\Verify-Gui.ps1 -ExePath 'dist\release\LegacyPatcher-GUI.exe' -ScreenshotDirectory 'dist\screenshots' -CabPath (Join-Path $env:RUNNER_TEMP 'wsusscn2.cab')
           }
           catch {
-            $errorText = "$($_.InvocationInfo.PositionMessage) $($_.Exception.GetBaseException().Message)"
+            $errorText = "$($_.Exception.GetBaseException().Message)`n$($_.ScriptStackTrace)"
             Write-Host ('::error::' + $errorText.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A'))
             throw
           }
