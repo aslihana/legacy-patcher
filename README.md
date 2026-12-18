@@ -2,6 +2,12 @@
 
 Legacy Patcher scans the local Windows Server for applicable missing updates using Microsoft's signed offline catalog and Windows Update Agent (WUA). The results include KB numbers and titles. Obtain installation packages separately from the [Microsoft Update Catalog](https://www.catalog.update.microsoft.com/). [Microsoft's offline scan documentation](https://learn.microsoft.com/en-us/windows/win32/wua_sdk/using-wua-to-scan-for-updates-offline)
 
+## Screenshots
+
+![Legacy Patcher GUI with the default offline scan filters](docs/screenshots/gui-ready.png)
+
+![Legacy Patcher GUI after an offline scan on Windows Server 2022](docs/screenshots/gui-results.png)
+
 ## Windows Server versions
 
 | Windows Server | Build | Windows PowerShell |

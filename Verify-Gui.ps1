@@ -10,7 +10,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
-[System.Windows.Interop.RenderOptions]::ProcessRenderMode = 'SoftwareOnly'
+[System.Windows.Media.RenderOptions]::ProcessRenderMode = 'SoftwareOnly'
 $exe = Get-Item -LiteralPath $ExePath
 $screenshots = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ScreenshotDirectory)
 [void] [IO.Directory]::CreateDirectory($screenshots)

@@ -25,9 +25,9 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
-          persist-credentials: false
+          persist-credentials: ${{ github.event_name == 'push' }}
       - name: Validate release tag
         shell: powershell
         env:
@@ -51,7 +51,14 @@ jobs:
       - name: Run the GUI offline scan and capture screenshots
         shell: powershell
         run: |
-          .\Verify-Gui.ps1 -ExePath 'dist\release\LegacyPatcher-GUI.exe' -ScreenshotDirectory 'dist\screenshots'
+          try {
+            .\Verify-Gui.ps1 -ExePath 'dist\release\LegacyPatcher-GUI.exe' -ScreenshotDirectory 'dist\screenshots'
+          }
+          catch {
+            $errorText = "$($_.InvocationInfo.PositionMessage) $($_.Exception.GetBaseException().Message)"
+            Write-Host ('::error::' + $errorText.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A'))
+            throw
+          }
       - name: Upload Windows screenshots
         uses: actions/upload-artifact@v4
         with:
@@ -65,3 +72,14 @@ jobs:
         run: |
           gh release create $env:RELEASE_TAG 'dist/release/LegacyPatcher-GUI.exe' --draft --target $env:GITHUB_SHA --title "Legacy Patcher $env:RELEASE_TAG" --generate-notes
           if ($LASTEXITCODE -ne 0) { throw 'GitHub draft release creation failed.' }
+      - name: Add screenshots to the release branch README
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          mkdir -p docs/screenshots
+          cp dist/screenshots/*.png docs/screenshots/
+          git add docs/screenshots
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Add Windows Server GUI screenshots'
+            git push origin "HEAD:${GITHUB_REF}"
+          fi
