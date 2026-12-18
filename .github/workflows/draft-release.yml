@@ -1,0 +1,67 @@
+name: Build Windows GUI draft release
+
+on:
+  push:
+    branches:
+      - 'codex/windows-gui-release-v*'
+    paths-ignore:
+      - README.md
+      - 'docs/screenshots/**'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (for example v1.2.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: draft-release-${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate release tag
+        shell: powershell
+        env:
+          RELEASE_REF: ${{ inputs.tag || github.ref_name }}
+        run: |
+          $tag = $env:RELEASE_REF -creplace '\Acodex/windows-gui-release-', ''
+          if ($tag -cnotmatch '\Av[0-9]+\.[0-9]+\.[0-9]+\z') {
+            throw 'Enter a release tag such as v1.2.0.'
+          }
+          "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
+      - name: Download Microsoft offline catalog
+        shell: powershell
+        run: |
+          $cab = Join-Path $env:RUNNER_TEMP 'wsusscn2.cab'
+          curl.exe --fail --location --retry 3 --remote-time --output $cab https://catalog.s.download.windowsupdate.com/microsoftupdate/v6/wsusscan/wsusscn2.cab
+          if ($LASTEXITCODE -ne 0) { throw 'Microsoft catalog download failed.' }
+      - name: Verify catalog and build GUI
+        shell: powershell
+        run: |
+          .\Build-Packages.ps1 -CabPath (Join-Path $env:RUNNER_TEMP 'wsusscn2.cab') -Gui -OutputDirectory 'dist\release'
+      - name: Run the GUI offline scan and capture screenshots
+        shell: powershell
+        run: |
+          .\Verify-Gui.ps1 -ExePath 'dist\release\LegacyPatcher-GUI.exe' -ScreenshotDirectory 'dist\screenshots'
+      - name: Upload Windows screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: gui-screenshots
+          path: dist/screenshots/*.png
+          if-no-files-found: error
+      - name: Create GitHub draft release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:RELEASE_TAG 'dist/release/LegacyPatcher-GUI.exe' --draft --target $env:GITHUB_SHA --title "Legacy Patcher $env:RELEASE_TAG" --generate-notes
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub draft release creation failed.' }

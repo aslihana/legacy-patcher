@@ -3,12 +3,11 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Runtime.Serialization;
-using System.Runtime.Serialization.Json;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
+using System.Xml.Linq;
 
 internal sealed class ScanWindow
 {
@@ -20,6 +19,7 @@ internal sealed class ScanWindow
     private readonly DataGrid results;
     private readonly TextBlock status;
     private readonly TextBlock emptyMessage;
+    private readonly TextBlock serverLabel;
     private string lastSelection;
     private string lastSummary;
 
@@ -51,6 +51,7 @@ internal sealed class ScanWindow
         results = (DataGrid)window.FindName("Results");
         status = (TextBlock)window.FindName("Status");
         emptyMessage = (TextBlock)window.FindName("EmptyMessage");
+        serverLabel = (TextBlock)window.FindName("ServerLabel");
         var catalog = (TextBlock)window.FindName("CatalogLabel");
         DateTime timestamp = ScanBundle.CatalogTimestamp;
         catalog.Text = "Bundled catalog  \u00b7  " + timestamp.ToString("d MMM yyyy", CultureInfo.CurrentCulture);
@@ -116,6 +117,7 @@ internal sealed class ScanWindow
         {
             var progress = new Progress<string>(message => status.Text = message);
             ScanReport report = await Task.Run(() => ReadReport(selection, progress));
+            serverLabel.Text = report.ServerName;
             int count = report.Updates.Length;
             lastSummary = string.Format(CultureInfo.CurrentCulture, "{0:N0} of {1:N0} missing updates match these filters.", count, report.TotalMissing);
             lastSelection = selection;
@@ -153,7 +155,7 @@ internal sealed class ScanWindow
         using (var bundle = new ScanBundle())
         {
             progress.Report("Checking the local server for missing updates...");
-            ProcessStartInfo start = bundle.StartInfo(" -IncludeTypes " + selection + " -ResultPath \"" + bundle.ResultPath + "\"", false);
+            ProcessStartInfo start = bundle.StartInfo(" -IncludeTypes " + selection + " -XmlReport -ResultPath \"" + bundle.ResultPath + "\"", false);
             start.RedirectStandardOutput = true;
             using (Process scanner = Process.Start(start))
             {
@@ -167,25 +169,32 @@ internal sealed class ScanWindow
                 }
             }
 
-            using (Stream report = File.OpenRead(bundle.ResultPath))
+            XElement report = XDocument.Load(bundle.ResultPath).Root;
+            return new ScanReport
             {
-                return (ScanReport)new DataContractJsonSerializer(typeof(ScanReport)).ReadObject(report);
-            }
+                ServerName = (string)report.Element("ServerName"),
+                TotalMissing = (int)report.Element("TotalMissing"),
+                Updates = report.Element("Updates").Elements("MissingUpdate").Select(update => new MissingUpdate
+                {
+                    Number = (int)update.Element("Number"),
+                    KB = (string)update.Element("KB"),
+                    Title = (string)update.Element("Title")
+                }).ToArray()
+            };
         }
     }
 }
 
-[DataContract]
 internal sealed class ScanReport
 {
-    [DataMember(IsRequired = true)] public int TotalMissing { get; set; }
-    [DataMember(IsRequired = true)] public MissingUpdate[] Updates { get; set; }
+    public string ServerName { get; set; }
+    public int TotalMissing { get; set; }
+    public MissingUpdate[] Updates { get; set; }
 }
 
-[DataContract]
 internal sealed class MissingUpdate
 {
-    [DataMember(IsRequired = true)] public int Number { get; set; }
-    [DataMember(IsRequired = true)] public string KB { get; set; }
-    [DataMember(IsRequired = true)] public string Title { get; set; }
+    public int Number { get; set; }
+    public string KB { get; set; }
+    public string Title { get; set; }
 }

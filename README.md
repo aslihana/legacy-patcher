@@ -1,40 +1,58 @@
 # Legacy Patcher
 
-Legacy Patcher reports applicable missing updates from Microsoft's signed offline scan catalog on the local Windows Server 2022 machine. The CAB contains detection metadata. Obtain installation packages separately from the [Microsoft Update Catalog](https://www.catalog.update.microsoft.com/). [Microsoft's offline scan documentation](https://learn.microsoft.com/en-us/windows/win32/wua_sdk/using-wua-to-scan-for-updates-offline)
+Legacy Patcher scans the local Windows Server for applicable missing updates using Microsoft's signed offline catalog and Windows Update Agent (WUA). The results include KB numbers and titles. Obtain installation packages separately from the [Microsoft Update Catalog](https://www.catalog.update.microsoft.com/). [Microsoft's offline scan documentation](https://learn.microsoft.com/en-us/windows/win32/wua_sdk/using-wua-to-scan-for-updates-offline)
 
-## Run on Windows Server 2022
+## Windows Server versions
 
-**Desktop EXE.** On Windows Server 2022 with Desktop Experience, open `LegacyPatcher-GUI.exe` and approve the administrator prompt. Use the checkboxes to select update types, then click **Run offline scan**. Matching update numbers, KBs and titles appear in the results table. Select rows and press `Ctrl+C` to copy them. The three OS update types are checked by default. .NET and previews are opt-in. [Windows Server installation options](https://learn.microsoft.com/windows-server/get-started/install-options-server-core-desktop-experience)
+| Windows Server | Build | Windows PowerShell |
+| --- | --- | --- |
+| 2008 SP2 | 6002 or 6003 | Install 2.0 through Windows Management Framework |
+| 2008 R2 SP1 | 7601 | 2.0 or later |
+| 2012 | 9200 | 3.0 or later |
+| 2012 R2 | 9600 | 4.0 or later |
+| 2016 | 14393 | 5.1 |
+| 2019 | 17763 | 5.1 |
+| 2022 | 20348 | 5.1 |
 
-For the following packages, open Windows PowerShell as Administrator on the server.
+The EXEs are x64 and require .NET Framework 4.5 or later. The GUI requires a full desktop installation, called Desktop Experience on newer releases. On Server Core, use the script or the console EXE where its .NET requirements are met. The script requires Windows PowerShell 2.0 or later. [Windows Management Framework versions](https://learn.microsoft.com/en-us/powershell/scripting/windows-powershell/wmf-overview) · [.NET Framework versions by server release](https://learn.microsoft.com/en-us/dotnet/framework/install/versions-and-dependencies)
 
-**Folder ZIP.** Extract all entries into one folder and run the script from that folder.
+On 2008 SP2 and 2008 R2 SP1, prepare Windows Update Agent and SHA-2 support before scanning. Microsoft lists KB4474419 plus servicing stack update KB4493730 for 2008 SP2 or KB4490628 for 2008 R2 SP1, followed by a restart. The current catalog is signed with SHA-256. [Microsoft's SHA-2 requirements](https://support.microsoft.com/en-us/servicing/os/windows/2020/09/2019-sha-2-code-signing-support-requirement-for-windows-and-wsus)
+
+These are the compatibility targets. Verify a real offline scan on each target before depending on its results. Update availability depends on the catalog, WUA, the server's patch level and applicable Extended Security Updates (ESU). An empty report only means the supplied catalog and filters yielded no matching updates.
+
+## Run a scan
+
+**Desktop EXE.** Open `LegacyPatcher-GUI.exe` and approve the administrator prompt. Select update types and click **Run offline scan**. Select results and press `Ctrl+C` to copy them.
+
+**Folder ZIP.** Extract all entries into one folder. Open Windows PowerShell as Administrator in that folder and run:
 
 ```powershell
-.\Scan-Server2022.ps1
+.\Scan-WindowsServer.ps1
 ```
 
-The script reads `wsusscn2.cab` next to itself. Use `-CabPath 'D:\Catalogs\wsusscn2.cab'` to use a different copy.
+The script uses `wsusscn2.cab` next to it. Use `-CabPath 'D:\Catalogs\wsusscn2.cab'` for a different copy. For a file report, use `-ResultPath` on PowerShell 3.0 or later for JSON, or add `-XmlReport` on any supported PowerShell version.
 
-**Console EXE.** Copy `LegacyPatcher.exe` to the server and run it from the elevated terminal.
+**Console EXE.** Open a terminal as Administrator and run:
 
 ```powershell
 .\LegacyPatcher.exe
 ```
 
-Both EXEs are unsigned and use Windows PowerShell and .NET Framework included with Windows Server 2022. They extract the CAB and script to a private temporary folder under `%WINDIR%\Temp` for each run. Allow at least the size of the EXE in temporary disk space, plus space for Windows Update Agent to process the catalog. Use the package permitted by your organization's application and PowerShell policies.
+Both EXEs are unsigned. They extract the CAB and script to a private folder under `%WINDIR%\Temp` for each scan. Allow at least the size of the EXE in temporary disk space, plus room for WUA to process the catalog.
 
-At the prompt, enter comma-separated numbers for the update types you want. Enter `1,2,3,4` for OS and .NET updates, or add `5` to also allow previews in those update types. Enter with a blank selection keeps the three OS choices from the original script. For unattended scans use `-UseDefaults` with the script or `--use-defaults` with the EXE.
+The default filters include OS cumulative updates and monthly rollups, servicing stack updates, and other OS security updates. For .NET updates select option 4, and for previews within selected types select option 5. For unattended scans use `-UseDefaults` with the script or `--use-defaults` with the console EXE. WUA omits potentially superseded updates. The report uses English title patterns and can miss updates with different naming or localized metadata.
 
-Windows Update Agent omits potentially superseded updates before the report applies the selected title filters. The report uses English title patterns and can miss updates with different naming. Its results depend on what the supplied catalog covers. Review the selected KB articles for prerequisites on your server. The combined cumulative update can contain a servicing stack update and still require an earlier baseline. [Microsoft's Server 2022 update history](https://learn.microsoft.com/en-us/windows-server/get-started/windows-server-release-info#windows-server-2022-os-build-20348)
+## Build or refresh the catalog
 
-## Refresh the catalog
-
-Download the current CAB from [Microsoft's offline scan documentation](https://learn.microsoft.com/en-us/windows/win32/wua_sdk/using-wua-to-scan-for-updates-offline). Replace the CAB next to the script, or rebuild the desired packages on a Windows x64 machine with .NET Framework 4.x.
+Download the CAB from [Microsoft's offline scan documentation](https://learn.microsoft.com/en-us/windows/win32/wua_sdk/using-wua-to-scan-for-updates-offline). Replace the CAB next to the script, or build new packages on a Windows x64 machine with Windows PowerShell 5.1 and .NET Framework 4.x.
 
 ```powershell
-.\Build-Packages.ps1 -CabPath 'D:\Catalogs\wsusscn2.cab'
 .\Build-Packages.ps1 -CabPath 'D:\Catalogs\wsusscn2.cab' -Gui
+.\Build-Packages.ps1 -CabPath 'D:\Catalogs\wsusscn2.cab'
 ```
 
-The build checks the CAB's Microsoft signature. The first command creates the ZIP and console EXE in `dist\catalog-YYYY-MM-DD`. The second creates the desktop EXE in `dist\catalog-YYYY-MM-DD-gui`. Use `-OutputDirectory` to select a new destination. The displayed catalog date is its file timestamp. A copy or download can change that timestamp.
+The build checks the CAB's Microsoft signature. The first command creates `LegacyPatcher-GUI.exe` in `dist\catalog-YYYY-MM-DD-gui`. The second creates the console EXE and folder ZIP in `dist\catalog-YYYY-MM-DD`. Use `-OutputDirectory` to choose a new destination. The displayed catalog date uses the CAB's file timestamp.
+
+## GitHub release
+
+Run **Build Windows GUI draft release** in the repository's Actions tab with a new tag such as `v1.2.0`. The workflow downloads the Microsoft CAB, verifies it, builds the x64 GUI and attaches the EXE to a draft release. Download the draft asset to smoke-test the GUI and offline scan before publishing.

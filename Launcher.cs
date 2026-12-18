@@ -8,7 +8,7 @@ internal static class Launcher
     {
         if (args.Length == 1 && args[0] == "--help")
         {
-            Console.WriteLine("Legacy Patcher for Windows Server 2022");
+            Console.WriteLine("Legacy Patcher for Windows Server");
             Console.WriteLine("Run from an elevated terminal. The tool reports missing updates.");
             Console.WriteLine("Usage: LegacyPatcher.exe [--use-defaults]");
             return 0;

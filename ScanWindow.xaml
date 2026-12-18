@@ -101,7 +101,7 @@
                    Foreground="#C8D8EB" FontSize="13" />
         <StackPanel>
           <TextBlock Text="Offline update scan" Foreground="White" FontSize="29" FontWeight="SemiBold" />
-          <TextBlock Text="Windows Server 2022" Foreground="#C8D8EB" Margin="1,4,0,0" />
+          <TextBlock x:Name="ServerLabel" Text="Windows Server" Foreground="#C8D8EB" Margin="1,4,0,0" />
         </StackPanel>
       </DockPanel>
     </Border>
@@ -116,7 +116,9 @@
         <StackPanel>
           <TextBlock Text="Include in results" Style="{StaticResource Heading}" Margin="0,0,0,10" />
           <StackPanel x:Name="Filters">
-            <CheckBox x:Name="Cumulative" Content="OS cumulative updates" Style="{StaticResource Filter}" IsChecked="True" />
+            <CheckBox x:Name="Cumulative" Style="{StaticResource Filter}" IsChecked="True">
+              <TextBlock Text="OS cumulative updates and monthly rollups" TextWrapping="Wrap" />
+            </CheckBox>
             <CheckBox x:Name="ServicingStack" Content="Servicing stack updates" Style="{StaticResource Filter}" IsChecked="True" />
             <CheckBox x:Name="Security" Content="Other OS security updates" Style="{StaticResource Filter}" IsChecked="True" />
             <CheckBox x:Name="DotNet" Content=".NET updates" Style="{StaticResource Filter}" />
@@ -138,7 +140,7 @@
           <StackPanel Margin="20,16,20,15">
             <TextBlock Text="Missing updates" Style="{StaticResource Heading}" />
             <TextBlock x:Name="Status" Foreground="{StaticResource Muted}" Margin="0,5,0,0" TextWrapping="Wrap"
-                       Text="Ready to scan." AutomationProperties.LiveSetting="Polite" />
+                       Text="Ready to scan." />
           </StackPanel>
           <ProgressBar x:Name="ScanProgress" Grid.Row="1" Height="3" BorderThickness="0" Foreground="{StaticResource Accent}"
                        Background="#ECF2FA" Visibility="Collapsed" AutomationProperties.Name="Scan progress" />

@@ -36,7 +36,8 @@ $buildParent = Split-Path -Parent $outputPath
 $stage = Join-Path $buildParent ('.build-' + [guid]::NewGuid().ToString('N'))
 [void] [IO.Directory]::CreateDirectory($stage)
 
-$script = Join-Path $PSScriptRoot 'Scan-Server2022.ps1'
+$script = Join-Path $PSScriptRoot 'Scan-WindowsServer.ps1'
+$previousScript = Join-Path $PSScriptRoot 'Scan-Server2022.ps1'
 $bundle = Join-Path $PSScriptRoot 'ScanBundle.cs'
 $readme = Join-Path $PSScriptRoot 'README.md'
 $exeName = if ($Gui) { 'LegacyPatcher-GUI.exe' } else { 'LegacyPatcher.exe' }
@@ -45,14 +46,14 @@ $zip = Join-Path $stage 'LegacyPatcher-folder.zip'
 $stamp = Join-Path $stage 'CatalogTimestamp.txt'
 try {
     [IO.File]::WriteAllText($stamp, $cab.LastWriteTimeUtc.ToString('o', [Globalization.CultureInfo]::InvariantCulture))
-    $resources = "/resource:$script,Scan-Server2022.ps1", "/resource:$stamp,CatalogTimestamp", "/resource:$($cab.FullName),wsusscn2.cab"
+    $resources = "/resource:$script,Scan-WindowsServer.ps1", "/resource:$stamp,CatalogTimestamp", "/resource:$($cab.FullName),wsusscn2.cab"
     Write-Host "Building $exeName..."
     if ($Gui) {
         $launcher = Join-Path $PSScriptRoot 'ScanWindow.cs'
         $layout = Join-Path $PSScriptRoot 'ScanWindow.xaml'
         $manifest = Join-Path $PSScriptRoot 'Gui.manifest'
         $references = @('WPF\PresentationFramework.dll', 'WPF\PresentationCore.dll', 'WPF\WindowsBase.dll',
-            'System.Xaml.dll', 'System.Runtime.Serialization.dll') | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
+            'System.Xaml.dll', 'System.Xml.Linq.dll') | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
         & $compiler /nologo /target:winexe /platform:x64 /optimize+ "/out:$exe" "/win32manifest:$manifest" `
             "/resource:$layout,ScanWindow.xaml" @resources @references $bundle $launcher
     }
@@ -68,7 +69,8 @@ try {
         Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
         $archive = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
         try {
-            [void] [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $script, 'Scan-Server2022.ps1')
+            [void] [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $script, 'Scan-WindowsServer.ps1')
+            [void] [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $previousScript, 'Scan-Server2022.ps1')
             [void] [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $cab.FullName, 'wsusscn2.cab', 'NoCompression')
             [void] [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $readme, 'README.md')
         }

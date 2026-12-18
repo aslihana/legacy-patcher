@@ -7,8 +7,8 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 
 [assembly: AssemblyTitle("Legacy Patcher Offline Scan")]
-[assembly: AssemblyDescription("Windows Server 2022 offline update scanner")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyDescription("Windows Server offline update scanner")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 internal sealed class ScanBundle : IDisposable
 {
@@ -35,9 +35,9 @@ internal sealed class ScanBundle : IDisposable
     {
         string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         work = Path.Combine(windows, "Temp", "LegacyPatcher-" + Guid.NewGuid().ToString("N"));
-        script = Path.Combine(work, "Scan-Server2022.ps1");
+        script = Path.Combine(work, "Scan-WindowsServer.ps1");
         cabinet = Path.Combine(work, "wsusscn2.cab");
-        ResultPath = Path.Combine(work, "results.json");
+        ResultPath = Path.Combine(work, "results.xml");
 
         var permissions = new DirectorySecurity();
         permissions.SetAccessRuleProtection(true, false);
@@ -53,7 +53,7 @@ internal sealed class ScanBundle : IDisposable
         {
             Extract("wsusscn2.cab", cabinet);
             File.SetLastWriteTimeUtc(cabinet, CatalogTimestamp);
-            Extract("Scan-Server2022.ps1", script);
+            Extract("Scan-WindowsServer.ps1", script);
         }
         catch
         {
