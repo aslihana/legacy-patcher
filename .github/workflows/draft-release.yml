@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag (for example v1.2.0)
+        description: Release tag (for example v1.2.1)
         required: true
         type: string
 
@@ -23,7 +23,7 @@ concurrency:
 jobs:
   build:
     runs-on: windows-2022
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v5
         with:
@@ -32,11 +32,17 @@ jobs:
         shell: powershell
         env:
           RELEASE_REF: ${{ inputs.tag || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $tag = $env:RELEASE_REF -creplace '\Acodex/windows-gui-release-', ''
           if ($tag -cnotmatch '\Av[0-9]+\.[0-9]+\.[0-9]+\z') {
-            throw 'Enter a release tag such as v1.2.0.'
+            throw 'Enter a release tag such as v1.2.1.'
           }
+          $tags = @(git ls-remote --tags --refs origin | ForEach-Object { ($_ -split 'refs/tags/', 2)[1] })
+          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect existing Git tags.' }
+          $releases = @(gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect existing releases and drafts.' }
+          if ($tags -contains $tag -or $releases -contains $tag) { throw "The release tag $tag is already in use." }
           "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
       - name: Download Microsoft offline catalog
         shell: powershell
@@ -48,11 +54,25 @@ jobs:
         shell: powershell
         run: |
           .\Build-Packages.ps1 -CabPath (Join-Path $env:RUNNER_TEMP 'wsusscn2.cab') -Gui -OutputDirectory 'dist\release'
+      - name: Check console and folder packaging
+        shell: powershell
+        run: |
+          .\Build-Packages.ps1 -CabPath (Join-Path $env:RUNNER_TEMP 'wsusscn2.cab') -OutputDirectory 'dist\console'
+          & 'dist\console\LegacyPatcher.exe' --help
+          if ($LASTEXITCODE -ne 0) { throw 'The console executable failed to display help.' }
+          Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path 'dist\console\LegacyPatcher-folder.zip'))
+          try {
+            foreach ($name in 'Scan-WindowsServer.ps1', 'Scan-Server2022.ps1', 'wsusscn2.cab', 'README.md') {
+              if (-not $archive.GetEntry($name)) { throw "The folder ZIP is missing $name." }
+            }
+          }
+          finally { $archive.Dispose() }
       - name: Run the GUI offline scan and capture screenshots
         shell: powershell
         run: |
           try {
-            .\Verify-Gui.ps1 -ExePath 'dist\release\LegacyPatcher-GUI.exe' -ScreenshotDirectory 'dist\screenshots'
+            .\Verify-Gui.ps1 -ExePath 'dist\release\LegacyPatcher-GUI.exe' -ScreenshotDirectory 'dist\screenshots' -CabPath (Join-Path $env:RUNNER_TEMP 'wsusscn2.cab')
           }
           catch {
             $errorText = "$($_.InvocationInfo.PositionMessage) $($_.Exception.GetBaseException().Message)"
@@ -65,13 +85,6 @@ jobs:
           name: gui-screenshots
           path: dist/screenshots/*.png
           if-no-files-found: error
-      - name: Create GitHub draft release
-        shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create $env:RELEASE_TAG 'dist/release/LegacyPatcher-GUI.exe' --draft --target $env:GITHUB_SHA --title "Legacy Patcher $env:RELEASE_TAG" --generate-notes
-          if ($LASTEXITCODE -ne 0) { throw 'GitHub draft release creation failed.' }
       - name: Add screenshots to the release branch README
         if: github.event_name == 'push'
         shell: bash
@@ -83,3 +96,21 @@ jobs:
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Add Windows Server GUI screenshots'
             git push origin "HEAD:${GITHUB_REF}"
           fi
+      - name: Create and verify GitHub draft release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $target = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Could not identify the verified release commit.' }
+          $notesFile = ".github/releases/$env:RELEASE_TAG.md"
+          $notes = if (Test-Path -LiteralPath $notesFile) { @('--notes-file', $notesFile) } else { @('--generate-notes') }
+          gh release create $env:RELEASE_TAG 'dist/release/LegacyPatcher-GUI.exe' --draft --target $target --title "Legacy Patcher $env:RELEASE_TAG" @notes
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub draft release creation failed.' }
+          $releaseJson = gh release view $env:RELEASE_TAG --json isDraft,assets,url
+          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the GitHub draft release.' }
+          $release = $releaseJson | ConvertFrom-Json
+          if (-not $release.isDraft -or $release.assets.name -notcontains 'LegacyPatcher-GUI.exe') {
+            throw 'The release is missing its EXE or is no longer a draft.'
+          }
+          Write-Host "::notice::Verified draft release $($release.url) with LegacyPatcher-GUI.exe."

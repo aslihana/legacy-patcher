@@ -52,10 +52,11 @@ try {
         $launcher = Join-Path $PSScriptRoot 'ScanWindow.cs'
         $layout = Join-Path $PSScriptRoot 'ScanWindow.xaml'
         $manifest = Join-Path $PSScriptRoot 'Gui.manifest'
+        $catalogSignature = Join-Path $PSScriptRoot 'CatalogSignature.cs'
         $references = @('WPF\PresentationFramework.dll', 'WPF\PresentationCore.dll', 'WPF\WindowsBase.dll',
             'System.Xaml.dll', 'System.Xml.Linq.dll') | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
         & $compiler /nologo /target:winexe /platform:x64 /optimize+ "/out:$exe" "/win32manifest:$manifest" `
-            "/resource:$layout,ScanWindow.xaml" @resources @references $bundle $launcher
+            "/resource:$layout,ScanWindow.xaml" @resources @references $bundle $catalogSignature $launcher
     }
     else {
         $launcher = Join-Path $PSScriptRoot 'Launcher.cs'

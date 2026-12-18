@@ -69,9 +69,9 @@ elseif (-not $UseDefaults) {
     } while ($true)
 }
 
-Write-Host ('Catalog file timestamp (UTC) {0:u}' -f $cab.LastWriteTimeUtc)
+Write-Host ('File modified date (UTC) {0:u}' -f $cab.LastWriteTimeUtc)
 if ($cab.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddDays(-45)) {
-    Write-Warning 'This catalog file is over 45 days old. Use a fresh Microsoft catalog to check current coverage.'
+    Write-Warning 'The file modified date is more than 45 days ago. This date can change when the file is copied and does not establish publication date or coverage.'
 }
 
 $manager = New-Object -ComObject Microsoft.Update.ServiceManager

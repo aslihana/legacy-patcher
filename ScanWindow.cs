@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Xml.Linq;
+using Microsoft.Win32;
 
 internal sealed class ScanWindow
 {
@@ -20,6 +21,12 @@ internal sealed class ScanWindow
     private readonly TextBlock status;
     private readonly TextBlock emptyMessage;
     private readonly TextBlock serverLabel;
+    private readonly StackPanel catalogControls;
+    private readonly Button bundledButton;
+    private readonly TextBlock catalogLabel;
+    private readonly TextBox catalogPathLabel;
+    private readonly TextBlock catalogDate;
+    private string externalCatalog;
     private string lastSelection;
     private string lastSummary;
 
@@ -37,7 +44,11 @@ internal sealed class ScanWindow
         }
     }
 
-    internal ScanWindow()
+    internal ScanWindow() : this(PickCatalog)
+    {
+    }
+
+    internal ScanWindow(Func<Window, string> pickCatalog)
     {
         using (Stream layout = ScanBundle.Assembly.GetManifestResourceStream("ScanWindow.xaml"))
         {
@@ -52,14 +63,19 @@ internal sealed class ScanWindow
         status = (TextBlock)window.FindName("Status");
         emptyMessage = (TextBlock)window.FindName("EmptyMessage");
         serverLabel = (TextBlock)window.FindName("ServerLabel");
-        var catalog = (TextBlock)window.FindName("CatalogLabel");
-        DateTime timestamp = ScanBundle.CatalogTimestamp;
-        catalog.Text = "Bundled catalog  \u00b7  " + timestamp.ToString("d MMM yyyy", CultureInfo.CurrentCulture);
-        if (timestamp < DateTime.UtcNow.AddDays(-45))
+        catalogControls = (StackPanel)window.FindName("CatalogControls");
+        bundledButton = (Button)window.FindName("BundledCatalog");
+        catalogLabel = (TextBlock)window.FindName("CatalogLabel");
+        catalogPathLabel = (TextBox)window.FindName("CatalogPath");
+        catalogDate = (TextBlock)window.FindName("CatalogDate");
+        UpdateCatalogDisplay();
+
+        ((Button)window.FindName("ChooseCatalog")).Click += (sender, args) =>
         {
-            catalog.Text += " (over 45 days old)";
-            catalog.ToolTip = "Rebuild with a current Microsoft catalog to check recent updates.";
-        }
+            string path = pickCatalog(window);
+            if (path != null) ChangeCatalog(path);
+        };
+        bundledButton.Click += (sender, args) => ChangeCatalog(null);
 
         foreach (CheckBox choice in choices)
         {
@@ -75,6 +91,60 @@ internal sealed class ScanWindow
                 status.Text = "The scan is still running. You can close this window when it finishes.";
             }
         };
+    }
+
+    private static string PickCatalog(Window owner)
+    {
+        var picker = new OpenFileDialog
+        {
+            Title = "Choose a local Microsoft offline catalog",
+            Filter = "CAB files (*.cab)|*.cab",
+            CheckFileExists = true
+        };
+        return picker.ShowDialog(owner) == true ? picker.FileName : null;
+    }
+
+    private void ChangeCatalog(string path)
+    {
+        if (progressBar.IsIndeterminate || string.Equals(externalCatalog, path, StringComparison.Ordinal)) return;
+
+        externalCatalog = path;
+        lastSelection = null;
+        UpdateCatalogDisplay();
+        ClearResults("Run a scan to see matching KBs here.");
+        status.Text = "Ready to scan.";
+    }
+
+    private void UpdateCatalogDisplay()
+    {
+        bool bundled = externalCatalog == null;
+        bundledButton.IsEnabled = !bundled;
+        catalogLabel.Text = bundled ? "Bundled catalog" : "External catalog";
+        catalogPathLabel.Visibility = bundled ? Visibility.Collapsed : Visibility.Visible;
+        catalogPathLabel.Text = externalCatalog ?? "";
+        DateTime? modified = bundled ? ScanBundle.CatalogTimestamp : ReadModifiedDate(externalCatalog);
+        catalogDate.Text = "File modified date: " + (modified.HasValue
+            ? modified.Value.ToString("d MMM yyyy", CultureInfo.CurrentCulture) + " UTC"
+            : "unavailable");
+    }
+
+    private static DateTime? ReadModifiedDate(string path)
+    {
+        try
+        {
+            if (!IsLocalPath(path)) return null;
+            var file = new FileInfo(path);
+            return file.Exists ? (DateTime?)file.LastWriteTimeUtc : null;
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
+    private static bool IsLocalPath(string path)
+    {
+        string root = Path.GetPathRoot(path);
+        return !string.IsNullOrEmpty(root) && root.Length == 3 && root[1] == ':' &&
+            new DriveInfo(root).DriveType != DriveType.Network;
     }
 
     private string Selection()
@@ -98,25 +168,33 @@ internal sealed class ScanWindow
         }
     }
 
-    private async void Scan(object sender, RoutedEventArgs args)
+    private void ClearResults(string message)
     {
-        string selection = Selection();
-        lastSelection = null;
-        filters.IsEnabled = false;
-        scanButton.IsEnabled = false;
-        scanButton.Content = "Scanning...";
         results.ItemsSource = null;
         results.Visibility = Visibility.Collapsed;
         emptyMessage.Visibility = Visibility.Visible;
-        emptyMessage.Text = "Waiting for scan results...";
+        emptyMessage.Text = message;
         emptyMessage.ToolTip = null;
-        status.Text = "Preparing the Microsoft catalog...";
+    }
+
+    private async void Scan(object sender, RoutedEventArgs args)
+    {
+        string selection = Selection();
+        string catalogPath = externalCatalog;
+        lastSelection = null;
+        filters.IsEnabled = false;
+        catalogControls.IsEnabled = false;
+        scanButton.IsEnabled = false;
+        scanButton.Content = "Scanning...";
+        ClearResults("Waiting for scan results...");
+        UpdateCatalogDisplay();
+        status.Text = catalogPath == null ? "Preparing the bundled catalog..." : "Verifying the selected Microsoft catalog...";
         progressBar.Visibility = Visibility.Visible;
         progressBar.IsIndeterminate = true;
         try
         {
             var progress = new Progress<string>(message => status.Text = message);
-            ScanReport report = await Task.Run(() => ReadReport(selection, progress));
+            ScanReport report = await Task.Run(() => ReadReport(selection, catalogPath, progress));
             serverLabel.Text = report.ServerName;
             int count = report.Updates.Length;
             lastSummary = string.Format(CultureInfo.CurrentCulture, "{0:N0} of {1:N0} missing updates match these filters.", count, report.TotalMissing);
@@ -145,17 +223,51 @@ internal sealed class ScanWindow
             progressBar.IsIndeterminate = false;
             progressBar.Visibility = Visibility.Collapsed;
             filters.IsEnabled = true;
+            catalogControls.IsEnabled = true;
             scanButton.Content = "Run offline scan";
             scanButton.IsEnabled = HasUpdateType();
         }
     }
 
-    private static ScanReport ReadReport(string selection, IProgress<string> progress)
+    private static FileStream OpenExternalCatalog(string path)
     {
-        using (var bundle = new ScanBundle())
+        if (!IsLocalPath(path) || !string.Equals(Path.GetExtension(path), ".cab", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("Choose a local Microsoft offline catalog (.cab file).");
+        }
+
+        try
+        {
+            // Prevent writes or replacement while the signature and scan use this path.
+            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        }
+        catch (IOException error)
+        {
+            throw new IOException("The selected CAB could not be read. " + error.Message, error);
+        }
+        catch (UnauthorizedAccessException error)
+        {
+            throw new IOException("The selected CAB could not be read. " + error.Message, error);
+        }
+    }
+
+    private static ScanReport ReadReport(string selection, string catalogPath, IProgress<string> progress)
+    {
+        using (var externalFile = catalogPath == null ? null : OpenExternalCatalog(catalogPath))
+        {
+            if (externalFile != null) CatalogSignature.RequireTrustedMicrosoftSignature(externalFile);
+            return RunScanner(selection, catalogPath, progress);
+        }
+    }
+
+    private static ScanReport RunScanner(string selection, string catalogPath, IProgress<string> progress)
+    {
+        using (var bundle = new ScanBundle(catalogPath == null))
         {
             progress.Report("Checking the local server for missing updates...");
-            ProcessStartInfo start = bundle.StartInfo(" -IncludeTypes " + selection + " -XmlReport -ResultPath \"" + bundle.ResultPath + "\"", false);
+            string arguments = " -IncludeTypes " + selection + " -XmlReport -ResultPath \"" + bundle.ResultPath + "\"";
+            if (catalogPath != null) arguments += " -CabPath \"" + catalogPath + "\"";
+            ProcessStartInfo start = bundle.StartInfo(arguments, false);
             start.RedirectStandardOutput = true;
             using (Process scanner = Process.Start(start))
             {

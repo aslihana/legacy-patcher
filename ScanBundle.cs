@@ -8,7 +8,7 @@ using System.Security.Principal;
 
 [assembly: AssemblyTitle("Legacy Patcher Offline Scan")]
 [assembly: AssemblyDescription("Windows Server offline update scanner")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.2.1.0")]
 
 internal sealed class ScanBundle : IDisposable
 {
@@ -31,7 +31,11 @@ internal sealed class ScanBundle : IDisposable
         }
     }
 
-    internal ScanBundle()
+    internal ScanBundle() : this(true)
+    {
+    }
+
+    internal ScanBundle(bool extractCatalog)
     {
         string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         work = Path.Combine(windows, "Temp", "LegacyPatcher-" + Guid.NewGuid().ToString("N"));
@@ -51,8 +55,11 @@ internal sealed class ScanBundle : IDisposable
         Directory.CreateDirectory(work, permissions);
         try
         {
-            Extract("wsusscn2.cab", cabinet);
-            File.SetLastWriteTimeUtc(cabinet, CatalogTimestamp);
+            if (extractCatalog)
+            {
+                Extract("wsusscn2.cab", cabinet);
+                File.SetLastWriteTimeUtc(cabinet, CatalogTimestamp);
+            }
             Extract("Scan-WindowsServer.ps1", script);
         }
         catch
