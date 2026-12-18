@@ -24,7 +24,7 @@ The EXEs are x64 and require .NET Framework 4.5 or later. The GUI requires a ful
 
 On 2008 SP2 and 2008 R2 SP1, prepare Windows Update Agent and SHA-2 support before scanning. Microsoft lists KB4474419 plus servicing stack update KB4493730 for 2008 SP2 or KB4490628 for 2008 R2 SP1, followed by a restart. The current catalog is signed with SHA-256. [Microsoft's SHA-2 requirements](https://support.microsoft.com/en-us/servicing/os/windows/2020/09/2019-sha-2-code-signing-support-requirement-for-windows-and-wsus)
 
-These are the compatibility targets. Verify a real offline scan on each target before depending on its results. Update availability depends on the catalog, WUA, the server's patch level and applicable Extended Security Updates (ESU). An empty report only means the supplied catalog and filters yielded no matching updates.
+The x64 GUI and offline scan were verified on Windows Server 2022. The older versions are compatibility targets pending a live offline scan on each version. Update availability depends on the catalog, WUA, the server's patch level and applicable Extended Security Updates (ESU). An empty report only means the supplied catalog and filters yielded no matching updates.
 
 ## Run a scan
 
@@ -61,4 +61,4 @@ The build checks the CAB's Microsoft signature. The first command creates `Legac
 
 ## GitHub release
 
-Run **Build Windows GUI draft release** in the repository's Actions tab with a new tag such as `v1.2.0`. The workflow downloads the Microsoft CAB, verifies it, builds the x64 GUI and attaches the EXE to a draft release. Download the draft asset to smoke-test the GUI and offline scan before publishing.
+Run **Build Windows GUI draft release** in the repository's Actions tab with a new tag such as `v1.2.0`. The workflow downloads and verifies the Microsoft CAB, builds the x64 GUI, runs an offline scan on Windows Server 2022, and attaches the EXE to a draft release. It also captures the GUI before and after the scan. Pushing a release branch such as `codex/windows-gui-release-v1.2.0` runs the same workflow and commits the screenshots to that branch.
