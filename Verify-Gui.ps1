@@ -61,8 +61,9 @@ function Start-TestScan([string] $ExpectedError) {
     $timer = New-Object Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds(250)
     $stopwatch = [Diagnostics.Stopwatch]::StartNew()
+    $scanProgress = $progress
     $timer.Add_Tick({
-        if (-not $progress.IsIndeterminate -or $stopwatch.Elapsed.TotalMinutes -ge 20) {
+        if (-not $scanProgress.IsIndeterminate -or $stopwatch.Elapsed.TotalMinutes -ge 20) {
             $frame.Continue = $false
         }
     }.GetNewClosure())
