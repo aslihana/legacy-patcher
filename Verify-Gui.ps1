@@ -129,10 +129,6 @@ try {
     if ($sourceLabel.Text -ne 'Bundled catalog' -or $bundledButton.IsEnabled) {
         throw 'Canceling the picker changed the default bundled selection.'
     }
-    Save-WindowImage $window 'gui-ready.png'
-    Start-TestScan
-    Write-Host "Bundled scan passed. $($status.Text)"
-
     $selection.Path = $external
     Click-Control $chooseButton
     if ($pathBox.Text -ne $external -or $sourceLabel.Text -ne 'External catalog' -or -not $bundledButton.IsEnabled) {
@@ -141,11 +137,6 @@ try {
     $selection.Path = $null
     Click-Control $chooseButton
     if ($pathBox.Text -ne $external) { throw 'Canceling the picker lost the external selection.' }
-
-    Start-TestScan
-    Assert-ExternalCatalogUnchanged
-    Save-WindowImage $window 'gui-results.png'
-    Write-Host "External scan passed for a CAB path with spaces. $($status.Text)"
 
     # Validate the external bundle mode and the existing private work-directory ACL.
     $bundleType = $assembly.GetType('ScanBundle', $true)
@@ -187,7 +178,8 @@ try {
     $readReport = $windowType.GetMethod('ReadReport', [Reflection.BindingFlags] 'Static, NonPublic')
     $progressCallback = New-Object 'System.Progress[string]'
     try {
-        $null = $readReport.Invoke($null, [object[]] @('9', $external, $progressCallback))
+        $null = $readReport.Invoke($null, [object[]] @(
+            '9', $external.PSObject.BaseObject, $progressCallback.PSObject.BaseObject))
         throw 'The scanner accepted an invalid update selection.'
     }
     catch {
@@ -202,6 +194,17 @@ try {
     }
 
     Write-Host 'Verified picker cancel handling, switching back, invalid and missing CAB errors, file preservation and private work-directory cleanup.'
+
+    Save-WindowImage $window 'gui-ready.png'
+    Start-TestScan
+    Write-Host "Bundled scan passed. $($status.Text)"
+
+    $selection.Path = $external
+    Click-Control $chooseButton
+    Start-TestScan
+    Assert-ExternalCatalogUnchanged
+    Save-WindowImage $window 'gui-results.png'
+    Write-Host "External scan passed for a CAB path with spaces. $($status.Text)"
 }
 finally {
     if ($window -and -not $window.FindName('ScanProgress').IsIndeterminate) { $window.Close() }
